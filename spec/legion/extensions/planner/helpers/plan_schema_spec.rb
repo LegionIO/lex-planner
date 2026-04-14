@@ -30,10 +30,10 @@ RSpec.describe Legion::Extensions::Planner::Helpers::PlanSchema do
   describe '.validate_plan' do
     let(:valid_plan) do
       {
-        approach: 'Fix the timeout by increasing default',
-        files_to_modify: [{ path: 'lib/sandbox.rb', action: 'modify', reason: 'Fix timeout' }],
-        files_to_read: ['lib/config.rb'],
-        test_strategy: 'Add unit test',
+        approach:          'Fix the timeout by increasing default',
+        files_to_modify:   [{ path: 'lib/sandbox.rb', action: 'modify', reason: 'Fix timeout' }],
+        files_to_read:     ['lib/config.rb'],
+        test_strategy:     'Add unit test',
         estimated_changes: 2
       }
     end

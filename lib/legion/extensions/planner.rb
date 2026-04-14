@@ -2,3 +2,4 @@
 
 require_relative 'planner/version'
 require_relative 'planner/helpers/plan_schema'
+require_relative 'planner/helpers/spec_parser'

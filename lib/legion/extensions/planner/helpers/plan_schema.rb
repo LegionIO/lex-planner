@@ -5,7 +5,7 @@ module Legion
     module Planner
       module Helpers
         module PlanSchema
-          module_function
+          extend self
 
           SCHEMA = {
             type:       :object,
