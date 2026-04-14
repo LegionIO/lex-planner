@@ -84,6 +84,21 @@ module Legion
     def self.chat(**kwargs) # rubocop:disable Lint/UnusedMethodArgument
       { content: 'mock response' }
     end
+
+    module Prompt
+      def self.dispatch(_prompt, schema: nil, tools: [], exclude: {}, intent: {}, **) # rubocop:disable Lint/UnusedMethodArgument
+        {
+          approach: 'Fix the timeout by increasing the default value and adding a config option',
+          files_to_modify: [
+            { path: 'lib/sandbox.rb', action: 'modify', reason: 'Increase default timeout' },
+            { path: 'spec/sandbox_spec.rb', action: 'modify', reason: 'Add timeout spec' }
+          ],
+          files_to_read: ['lib/config.rb'],
+          test_strategy: 'Add unit test for timeout configuration',
+          estimated_changes: 2
+        }
+      end
+    end
   end
 end
 
