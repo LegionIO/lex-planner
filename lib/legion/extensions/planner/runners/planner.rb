@@ -5,12 +5,15 @@ module Legion
     module Planner
       module Runners
         module Planner
+          include Legion::Logging::Helper
           extend self
 
           def plan(results: nil, work_item: nil, args: nil, **)
             results = json_load(results) if results.is_a?(String)
             work_item ||= results&.dig(:work_item) || args&.dig(:work_item)
             raise ArgumentError, "work_item is nil in #{__method__}" if work_item.nil?
+
+            log.info "[fleet:planner] action=plan_start work_item_id=#{work_item[:work_item_id]}"
 
             max_iterations = work_item.dig(:config, :planning, :max_iterations) ||
                              Legion::Settings.dig(:fleet, :planning, :max_iterations) || 5
@@ -22,17 +25,39 @@ module Legion
               keywords:     extract_keywords(work_item)
             )
 
+            log.info "[fleet:planner] action=context_gathered work_item_id=#{work_item[:work_item_id]} " \
+                     "context_ref=#{context[:context_ref]}"
+
             plan_result = nil
             validation = nil
             max_iterations.times do
+              log.info "[fleet:planner] action=llm_plan_generate work_item_id=#{work_item[:work_item_id]}"
               plan_result = generate_plan(work_item: work_item, context: context)
               validation = Helpers::PlanSchema.validate_plan(plan: plan_result)
               break if validation[:valid]
             end
 
             unless validation[:valid]
+              log.warn "[fleet:planner] action=plan_invalid work_item_id=#{work_item[:work_item_id]} " \
+                       "errors=#{validation[:errors].first(3).join('; ')}"
               return { success: false, reason: :invalid_plan, errors: validation[:errors],
                        work_item: work_item }
+            end
+
+            log.info "[fleet:planner] action=plan_validated work_item_id=#{work_item[:work_item_id]}"
+
+            # HITL Approval Gate: Check if this plan requires human sign-off
+            if Legion::Settings.dig(:fleet, :planning, :require_approval) && attempt == 0
+              work_item = work_item.merge(
+                pipeline: work_item[:pipeline].merge(
+                  stage: 'pending_approval',
+                  plan: plan_result,
+                  context_ref: context[:context_ref],
+                  trace: work_item[:pipeline][:trace] + [build_trace_entry]
+                )
+              )
+              log.info "[fleet:planner] action=awaiting_approval work_item_id=#{work_item[:work_item_id]} stage=pending_approval"
+              return { success: true, work_item: work_item, awaiting_approval: true }
             end
 
             work_item = work_item.merge(
@@ -44,6 +69,7 @@ module Legion
               )
             )
 
+            log.info "[fleet:planner] action=plan_complete work_item_id=#{work_item[:work_item_id]} stage=planned"
             { success: true, work_item: work_item }
           end
 
@@ -68,13 +94,23 @@ module Legion
             prompt = build_plan_prompt(work_item: work_item, context: context)
             exclude = build_model_exclusions(work_item)
 
-            Legion::LLM::Prompt.dispatch(
+            response = Legion::LLM::Prompt.dispatch(
               prompt,
               schema:  Helpers::PlanSchema::SCHEMA,
               tools:   [],
               exclude: exclude,
               intent:  { capability: difficulty_to_capability(work_item) }
             )
+
+            json_parse(response.message[:content])
+          end
+
+          def json_load(str)
+            Legion::JSON.load(str) # rubocop:disable Legion/HelperMigration/DirectJson
+          end
+
+          def json_parse(content)
+            Legion::JSON.load(content) # rubocop:disable Legion/HelperMigration/DirectJson
           end
 
           def build_model_exclusions(work_item)

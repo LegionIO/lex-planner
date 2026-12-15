@@ -1,6 +1,5 @@
 # lex-planner: Fleet Pipeline Planning
 
-**Level 3 Documentation**
 - **Parent**: `CLAUDE.md` (monorepo root)
 
 ## Purpose
